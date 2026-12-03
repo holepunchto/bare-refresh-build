@@ -25,6 +25,22 @@ await build(bundle, {
 })
 ```
 
+The host is booted with the <https://github.com/holepunchto/bare-refresh> this module depends on. The generated entry requires `client` and the modules to `attach` as they are given: a specifier is resolved from `base`, so the application has to be able to resolve it, while an absolute path is required from where it is. A tool that provides them on behalf of the application can therefore pass paths of its own. An entry of `attach` can also carry options, which are passed to the attached function after the host:
+
+```js
+await build(bundle, {
+  // ...
+  client: require.resolve('tool/connect'),
+  attach: [
+    require.resolve('tool/overlay'),
+    [require.resolve('tool/devtools'), { host: '192.168.1.2' }]
+  ],
+  build: { ios: { provisioningProfile: 'App.mobileprovision' } }
+})
+```
+
+Options for <https://github.com/holepunchto/bare-build> that are not set otherwise, such as signing options, are passed in `build`.
+
 ## License
 
 Apache-2.0
