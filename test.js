@@ -87,6 +87,33 @@ test('the bundle carries an id', async (t) => {
   t.not(app1.id, app2.id, 'which is how a server tells one from another')
 })
 
+test('the rooted bundle is passed through its transforms in order', async (t) => {
+  const base = await app(t, {
+    'package.json': '{ "name": "app", "version": "1.0.0", "main": "index.js" }',
+    'index.js': 'module.exports = 1\n'
+  })
+
+  const contexts = []
+
+  const append = (source) => (bundle, context) => {
+    contexts.push(context)
+
+    return bundle.write('/index.js', bundle.read('/index.js') + source)
+  }
+
+  const plain = await bundle(base)
+
+  const { bundle: transformed } = await pack({
+    entry: path.join(base, 'index.js'),
+    host,
+    transforms: [append('// First.\n'), append('// Second.\n')]
+  })
+
+  t.is(transformed.read('/index.js').toString(), 'module.exports = 1\n// First.\n// Second.\n')
+  t.alike(contexts, [{ hosts: [host] }, { hosts: [host] }])
+  t.not(transformed.id, plain.id, 'as the id is of what the host loads')
+})
+
 test('staging attaches the modules it is given to the host', async (t) => {
   const base = await app(t, {
     'package.json': '{ "name": "app", "version": "1.0.0", "main": "index.js" }',
@@ -103,7 +130,7 @@ test('staging attaches the modules it is given to the host', async (t) => {
 
   const entry = fs.readFileSync(path.join(staging, 'index.js'), 'utf8')
 
-  t.ok(entry.includes("attach: [require('bare-native/overlay'), require('./local')]"))
+  t.ok(entry.includes('attach: [require("bare-native/overlay"), require("./local")]'))
 })
 
 test('staging writes a package that boots a host', async (t) => {
@@ -125,9 +152,8 @@ test('staging writes a package that boots a host', async (t) => {
 
   const entry = fs.readFileSync(path.join(staging, 'index.js'), 'utf8')
 
-  t.ok(entry.includes("require('bare-refresh/boot')"))
   t.ok(
-    entry.includes("require('bare-refresh-transport-tcp/connect')"),
+    entry.includes('require("bare-refresh-transport-tcp/connect")'),
     'the transport it was given'
   )
   t.ok(entry.includes("'./app.bin'"), 'and not a bundle, whose extension would conflict')
@@ -136,4 +162,63 @@ test('staging writes a package that boots a host', async (t) => {
   t.alike(JSON.parse(fs.readFileSync(path.join(staging, 'options.json'), 'utf8')), { port: 9000 })
 
   t.is(JSON.parse(fs.readFileSync(path.join(staging, 'package.json'), 'utf8')).name, 'my-demo-dev')
+})
+
+// The application cannot resolve anything the host needs, so they are given as
+// paths and the host is booted with the bare-refresh this module depends on.
+test(
+  'staging boots a host that connects with the modules it is given',
+  { skip: typeof Bare === 'undefined' },
+  async (t) => {
+    const base = await app(t, {
+      'package.json': '{ "name": "app", "version": "1.0.0", "main": "index.js" }',
+      'index.js': 'module.exports = 1\n'
+    })
+
+    const staging = path.join(base, '.refresh')
+
+    await build.stage(await bundle(base), {
+      staging,
+      client: path.join(__dirname, 'test', 'fixtures', 'connect.js'),
+      options: { port: 9000 },
+      attach: [[path.join(__dirname, 'test', 'fixtures', 'attach.js'), { host: '192.168.1.2' }]]
+    })
+
+    require(path.join(staging, 'index.js'))
+
+    while (globalThis.connected === undefined) await new Promise((resolve) => setImmediate(resolve))
+
+    t.alike(globalThis.attached, { host: '192.168.1.2' })
+    t.alike(globalThis.connected, { port: 9000 })
+  }
+)
+
+test('a dependency reached through a symlink is packed from where it is', async (t) => {
+  const root = await t.tmp(t)
+
+  const base = path.join(root, 'app')
+  const modules = path.join(root, 'store', 'node_modules')
+
+  const files = {
+    [path.join(base, 'package.json')]: '{ "name": "app", "version": "1.0.0", "main": "index.js" }',
+    [path.join(base, 'index.js')]: "module.exports = require('dep')\n",
+    [path.join(modules, 'dep', 'package.json')]: '{ "name": "dep", "version": "1.0.0" }',
+    [path.join(modules, 'dep', 'index.js')]: "module.exports = require('inner')\n",
+    [path.join(modules, 'inner', 'package.json')]: '{ "name": "inner", "version": "1.0.0" }',
+    [path.join(modules, 'inner', 'index.js')]: 'module.exports = 1\n'
+  }
+
+  for (const file in files) {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, files[file])
+  }
+
+  // As a package manager links a dependency whose own dependencies are next to
+  // it rather than inside of it.
+  fs.mkdirSync(path.join(base, 'node_modules'))
+  fs.symlinkSync(path.join(modules, 'dep'), path.join(base, 'node_modules', 'dep'), 'junction')
+
+  const { files: packed } = await pack({ entry: path.join(base, 'index.js'), host })
+
+  t.ok(packed.includes(fs.realpathSync(path.join(modules, 'inner', 'index.js'))))
 })

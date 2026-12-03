@@ -1,11 +1,17 @@
 import Bundle from 'bare-bundle'
+import build = require('bare-build')
 
 /**
  * Pack the application at `entry` for `host`. `bare-refresh` is always packed as a builtin, along
  * with any `builtins`, as the host provides it. The bundle is rooted at the directory its files
- * share and has an id.
+ * share, passed through `transforms` in order as `bare-build` does, and has an id.
  */
-declare function pack(opts: { entry: string; host: string; builtins?: string[] }): Promise<{
+declare function pack(opts: {
+  entry: string
+  host: string
+  builtins?: string[]
+  transforms?: build.Transform[]
+}): Promise<{
   /** The application. */
   bundle: Bundle
   /** The paths of the files that were packed, which is what to watch for changes. */

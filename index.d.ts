@@ -6,15 +6,20 @@ interface StageOptions {
   staging: string
   /** The name of the application. Defaults to `app`. */
   name?: string
-  /** The specifier of the transport function to connect with, such as `bare-refresh-transport-tcp/connect`. */
+  /**
+   * The transport function to connect with, as a specifier resolved from the application or as an
+   * absolute path, such as `client` of `bare-refresh-transport-tcp`.
+   */
   client: string
   /** The options passed to the transport function. Defaults to `{}`. */
   options?: unknown
   /**
-   * The specifiers of modules to attach to the host, such as `bare-native/overlay`. Each exports a
-   * function that is called with the host before it starts. Defaults to `[]`.
+   * The modules to attach to the host, such as `bare-native/overlay`. Each exports a function that is
+   * called with the host before it starts. An entry is a specifier or an absolute path, or one of
+   * those and options to pass as the second argument, which must survive `JSON.stringify()`.
+   * Defaults to `[]`.
    */
-  attach?: string[]
+  attach?: (string | [specifier: string, options: unknown])[]
 }
 
 interface BuildOptions extends Omit<StageOptions, 'staging'> {
@@ -34,13 +39,19 @@ interface BuildOptions extends Omit<StageOptions, 'staging'> {
   host: string
   name: string
   identifier: string
-  /** The runtime to build the app with. */
-  runtime: string
+  /** The runtime to build the app with, as a specifier or as the module it names. */
+  runtime: string | object
+  /**
+   * More options for `bare-build`, such as signing options. Those set above take precedence, and
+   * the format is always `app`.
+   * Defaults to `{}`.
+   */
+  build?: Record<string, unknown>
 }
 
 /**
  * Stage a package whose entry boots a `bare-refresh` host for `bundle`, then build it into an app
- * with `bare-build`. Resolves with the output directory.
+ * with `bare-build`. Resolves with the path of the app.
  */
 declare function build(bundle: Bundle, opts: BuildOptions): Promise<string>
 

@@ -1,5 +1,6 @@
 const fs = require('fs/promises')
 const path = require('path')
+const { pathToFileURL } = require('url')
 const build = require('bare-build')
 
 module.exports = exports = async function (bundle, opts = {}) {
@@ -14,14 +15,18 @@ module.exports = exports = async function (bundle, opts = {}) {
     runtime,
     client,
     options = {},
-    attach = []
+    attach = [],
+    build: more = {}
   } = opts
 
   await stage(bundle, { staging, name, client, options, attach })
 
   // Built from the base of the application, as the staged entry has no
   // `node_modules` of its own.
-  for await (const _ of build(path.join(staging, 'index.js'), {
+  let app = null
+
+  for await (const resource of build(path.join(staging, 'index.js'), {
+    ...more,
     base,
     hosts: [host],
     out,
@@ -30,12 +35,14 @@ module.exports = exports = async function (bundle, opts = {}) {
     runtime,
     // The application is staged as bytes, so nothing the host reaches leads
     // to the addons it needs.
-    link: entry === null ? [] : [entry]
+    link: entry === null ? [] : [entry],
+    // A development build is always an app that can be installed and launched.
+    format: 'app'
   })) {
-    //
+    if (resource.type === 'app') app = resource.path
   }
 
-  return out
+  return app
 }
 
 exports.stage = stage
@@ -73,16 +80,30 @@ async function stage(bundle, opts = {}) {
 
 function entry(client, attach) {
   return `\
-const boot = require('bare-refresh/boot')
-const connect = require('${client}')
+const boot = require(${reference(require.resolve('bare-refresh/boot'))})
+const connect = require(${reference(client)})
 
 module.exports = boot(require('./app.bin', { with: { type: 'binary' } }), {
   connect,
   options: require('./options.json'),
   protocol: module.protocol,
-  attach: [${attach.map((specifier) => `require('${specifier}')`).join(', ')}]
+  attach: [${attach.map(attachment).join(', ')}]
 })
 `
+}
+
+function attachment(entry) {
+  if (typeof entry === 'string') return `require(${reference(entry)})`
+
+  const [specifier, options] = entry
+
+  return `(refresh) => require(${reference(specifier)})(refresh, ${JSON.stringify(options)})`
+}
+
+// A path is written as a URL, which is the same on every platform, and anything
+// else as the specifier it is.
+function reference(specifier) {
+  return JSON.stringify(path.isAbsolute(specifier) ? pathToFileURL(specifier).href : specifier)
 }
 
 function slug(name) {
