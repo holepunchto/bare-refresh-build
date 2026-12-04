@@ -2,6 +2,8 @@ const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
 const os = require('os')
+const { pathToFileURL } = require('url')
+const { readModule } = require('bare-pack/fs')
 
 const build = require('.')
 const { pack } = build
@@ -67,6 +69,68 @@ test('the files that went in come back', async (t) => {
     files.map((file) => path.relative(base, file)).sort(),
     [path.join('lib', 'thing.js'), 'index.js', 'package.json'].sort(),
     'which is what a loop watches, and is where they actually are'
+  )
+})
+
+test('an entry can be read from memory', async (t) => {
+  const base = await app(t, {
+    'package.json': '{ "name": "app", "version": "1.0.0" }',
+    'lib/thing.js': 'module.exports = 1\n'
+  })
+
+  const entry = path.join(base, 'index.js')
+
+  const { bundle } = await pack({
+    entry,
+    host,
+    readModule(url) {
+      if (url.href === pathToFileURL(entry).href) return "module.exports = require('./lib/thing')\n"
+
+      return readModule(url)
+    }
+  })
+
+  t.alike([...bundle.keys()].sort(), ['/index.js', '/lib/thing.js', '/package.json'])
+})
+
+test('an aliased module is traced back to the file it was read from', async (t) => {
+  const base = await app(t, {
+    'package.json': '{ "name": "app", "version": "1.0.0", "main": "index.js" }',
+    'index.js': "module.exports = require('./app.jsx')\n",
+    'app.jsx': 'module.exports = 1\n'
+  })
+
+  const { bundle, files, sources } = await pack({
+    entry: path.join(base, 'index.js'),
+    host,
+    aliases: { '.jsx': '.js' }
+  })
+
+  t.ok(bundle.exists('/app.js'), 'which is stored by its alias')
+  t.ok(files.includes(path.join(base, 'app.jsx')), 'and watched where it is')
+  t.is(sources.get('/app.js'), path.join(base, 'app.jsx'))
+})
+
+test('preloaded modules run before the entry and share its modules', async (t) => {
+  const base = await app(t, {
+    'package.json': '{ "name": "app", "version": "1.0.0", "main": "index.js" }',
+    'index.js': "module.exports = require('./shared')\n",
+    'first.js': "require('./shared')\n",
+    'shared.js': 'module.exports = 1\n'
+  })
+
+  const entry = path.join(base, 'index.js')
+  const first = path.join(base, 'first.js')
+
+  const { bundle, files } = await pack({ entry, preload: [first], host })
+
+  const main = bundle.read(bundle.main).toString()
+
+  t.ok(main.indexOf('first.js') < main.indexOf('index.js'), 'in order')
+  t.is([...bundle.keys()].filter((key) => key.endsWith('/shared.js')).length, 1)
+  t.ok(
+    files.every((file) => fs.existsSync(file)),
+    'and only files that exist are watched'
   )
 })
 

@@ -39,6 +39,16 @@ await build(bundle, {
 })
 ```
 
+Modules that must run before the application, inside the graph of the host rather than beside it, are passed to `pack()` as `preload`. They are packed with the application and share its modules, such as a refresh runtime that has to see the same React. Pass the same `preload` when building, so that the addons they reach are linked:
+
+```js
+const { bundle } = await build.pack({
+  entry: 'app.js',
+  preload: [require.resolve('tool/refresh')],
+  host: 'darwin-arm64'
+})
+```
+
 Options for <https://github.com/holepunchto/bare-build> that are not set otherwise, such as signing options, are passed in `build`.
 
 ## License
