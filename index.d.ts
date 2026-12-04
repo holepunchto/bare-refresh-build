@@ -31,6 +31,8 @@ interface BuildOptions extends Omit<StageOptions, 'staging'> {
    * load.
    */
   entry?: string
+  /** The modules to run before `entry`, as given to `pack()`, whose addons are linked as well. */
+  preload?: string[]
   /** Defaults to `<base>/.refresh`. */
   staging?: string
   /** The output directory. Defaults to `<base>/build/dev`. */

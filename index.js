@@ -2,6 +2,7 @@ const fs = require('fs/promises')
 const path = require('path')
 const { pathToFileURL } = require('url')
 const build = require('bare-build')
+const preload = require('./lib/preload')
 
 module.exports = exports = async function (bundle, opts = {}) {
   const {
@@ -19,6 +20,8 @@ module.exports = exports = async function (bundle, opts = {}) {
     build: more = {}
   } = opts
 
+  const linked = entry === null ? null : preload(entry, opts.preload, more.readModule)
+
   await stage(bundle, { staging, name, client, options, attach })
 
   // Built from the base of the application, as the staged entry has no
@@ -27,6 +30,7 @@ module.exports = exports = async function (bundle, opts = {}) {
 
   for await (const resource of build(path.join(staging, 'index.js'), {
     ...more,
+    ...(linked === null ? {} : { readModule: linked.readModule }),
     base,
     hosts: [host],
     out,
@@ -35,7 +39,7 @@ module.exports = exports = async function (bundle, opts = {}) {
     runtime,
     // The application is staged as bytes, so nothing the host reaches leads
     // to the addons it needs.
-    link: entry === null ? [] : [entry],
+    link: linked === null ? [] : [linked.entry],
     // A development build is always an app that can be installed and launched.
     format: 'app'
   })) {
