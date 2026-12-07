@@ -59,7 +59,7 @@
   "homepage": "https://github.com/holepunchto/bare-refresh-build#readme",
   "dependencies": {
     "bare-build": "^2.2.0",
-    "bare-bundle-id": "^1.0.2",
+    "bare-bundle-id": "^2.0.0",
     "bare-fs": "^4.8.1",
     "bare-module-traverse": "^2.5.6",
     "bare-pack": "^3.4.0",
