@@ -49,6 +49,8 @@ const { bundle } = await build.pack({
 })
 ```
 
+The host writes the assets of the application to the cache of the app, in a directory named after its `identifier`, so that `import.meta.asset()` returns a file as it does in a build.
+
 Options for <https://github.com/holepunchto/bare-build> that are not set otherwise, such as signing options, are passed in `build`.
 
 ## License

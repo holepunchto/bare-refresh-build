@@ -7,6 +7,11 @@ interface StageOptions {
   /** The name of the application. Defaults to `app`. */
   name?: string
   /**
+   * The identifier of the application, which its assets are written under in its cache, so that
+   * they are files as in a build. Defaults to the name of the staged package.
+   */
+  identifier?: string
+  /**
    * The transport function to connect with, as a specifier resolved from the application or as an
    * absolute path, such as `client` of `bare-refresh-transport-tcp`.
    */

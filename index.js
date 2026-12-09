@@ -22,7 +22,7 @@ module.exports = exports = async function (bundle, opts = {}) {
 
   const linked = entry === null ? null : preload(entry, opts.preload, more.readModule)
 
-  await stage(bundle, { staging, name, client, options, attach })
+  await stage(bundle, { staging, name, identifier, client, options, attach })
 
   // Built from the base of the application, as the staged entry has no
   // `node_modules` of its own.
@@ -56,13 +56,16 @@ exports.pack = require('./lib/pack')
 async function stage(bundle, opts = {}) {
   const { staging, name = 'app', client, options = {}, attach = [] } = opts
 
+  const pkg = slug(name) + '-dev'
+  const { identifier = pkg } = opts
+
   await fs.mkdir(staging, { recursive: true })
 
   await fs.writeFile(
     path.join(staging, 'package.json'),
     JSON.stringify(
       {
-        name: slug(name) + '-dev',
+        name: pkg,
         version: '1.0.0',
         private: true,
         type: 'commonjs',
@@ -75,22 +78,27 @@ async function stage(bundle, opts = {}) {
 
   // The bundle is not called `app.bundle`, as a packer types a file by its
   // extension and the `binary` type would then conflict.
-  await fs.writeFile(path.join(staging, 'index.js'), entry(client, attach))
+  await fs.writeFile(path.join(staging, 'index.js'), entry(client, attach, identifier))
   await fs.writeFile(path.join(staging, 'app.bin'), bundle.toBuffer())
   await fs.writeFile(path.join(staging, 'options.json'), JSON.stringify(options))
 
   return staging
 }
 
-function entry(client, attach) {
+// The assets of the application are written to its cache, where every
+// platform lets it write, so that they are files as in a build.
+function entry(client, attach, identifier) {
   return `\
 const boot = require(${reference(require.resolve('bare-refresh/boot'))})
 const connect = require(${reference(client)})
+const path = require(${reference(require.resolve('bare-path'))})
+const storage = require(${reference(require.resolve('bare-storage'))})
 
 module.exports = boot(require('./app.bin', { with: { type: 'binary' } }), {
   connect,
   options: require('./options.json'),
   protocol: module.protocol,
+  assets: path.join(storage.ephemeral(), ${JSON.stringify(identifier)}, 'refresh-assets'),
   attach: [${attach.map(attachment).join(', ')}]
 })
 `
