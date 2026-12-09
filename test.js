@@ -257,6 +257,35 @@ test(
   }
 )
 
+test(
+  'staging boots a host whose assets are files',
+  { skip: typeof Bare === 'undefined' },
+  async (t) => {
+    const storage = require('bare-storage')
+
+    const base = await app(t, {
+      'package.json': '{ "name": "app", "version": "1.0.0", "main": "index.js" }',
+      'index.js': "module.exports = require.asset('./icon.png')\n",
+      'icon.png': 'icon'
+    })
+
+    const staging = path.join(base, '.refresh')
+    const identifier = 'to.holepunch.bare-refresh-build.test.' + os.pid()
+
+    t.teardown(() => fs.rmSync(path.join(storage.ephemeral(), identifier), { recursive: true }))
+
+    await build.stage(await bundle(base), {
+      staging,
+      identifier,
+      client: path.join(__dirname, 'test', 'fixtures', 'connect.js')
+    })
+
+    const graph = await require(path.join(staging, 'index.js')).start()
+
+    t.is(fs.readFileSync(graph.exports, 'utf8'), 'icon')
+  }
+)
+
 test('a dependency reached through a symlink is packed from where it is', async (t) => {
   const root = await t.tmp(t)
 

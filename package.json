@@ -64,7 +64,8 @@
     "bare-module-traverse": "^2.5.6",
     "bare-pack": "^3.4.0",
     "bare-path": "^3.1.2",
-    "bare-refresh": "^0.1.2",
+    "bare-refresh": "^0.1.6",
+    "bare-storage": "^1.1.1",
     "bare-url": "^2.5.4"
   },
   "devDependencies": {
